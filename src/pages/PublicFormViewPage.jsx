@@ -31,6 +31,9 @@ import {
   AlertCircle,
   LogIn,
   LogOut,
+  Sparkles,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import formService from "@/services/formService";
 import { useAuthStore } from "@/stores/authStore";
@@ -168,6 +171,11 @@ export default function PublicFormViewPage({ previewForm = null }) {
       await formService.submitResponse(form.id, submissionData);
       setSubmitted(true);
       toast.success("Response submitted successfully!");
+      if (form.settings?.redirectUrl) {
+        setTimeout(() => {
+          window.location.href = form.settings.redirectUrl;
+        }, 1500);
+      }
     } catch (err) {
       toast.error("Failed to submit response: " + err.message);
     } finally {
@@ -357,6 +365,25 @@ export default function PublicFormViewPage({ previewForm = null }) {
           </CardHeader>
         </Card>
 
+        {/* Progress Indicator */}
+        {fields.filter((f) => f.type !== "separator").length > 0 && (() => {
+          const answerable = fields.filter((f) => f.type !== "separator");
+          const answered = answerable.filter((f) => {
+            const v = formData[f.id];
+            return v !== undefined && v !== null && v !== "" && (!Array.isArray(v) || v.length > 0);
+          }).length;
+          const pct = Math.round((answered / answerable.length) * 100);
+          return (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>Completion Progress</span>
+                <span>{answered} / {answerable.length} answered ({pct}%)</span>
+              </div>
+              <Progress value={pct} className="h-1.5" />
+            </div>
+          );
+        })()}
+
         {/* Questions list */}
         <form onSubmit={handleSubmit} className="space-y-4">
           {fields.map((field, index) => {
@@ -366,6 +393,74 @@ export default function PublicFormViewPage({ previewForm = null }) {
                   {field.label && <h3 className="text-base font-semibold text-foreground">{field.label}</h3>}
                   {field.description && <p className="text-xs text-muted-foreground mt-0.5">{field.description}</p>}
                 </div>
+              );
+            }
+
+            if (field.type === "repeatableSection") {
+              const entries = Array.isArray(formData[field.id]) && formData[field.id].length > 0
+                ? formData[field.id]
+                : [{}];
+              const subFields = field.fields || [];
+              return (
+                <Card key={field.id} className="rounded-xl border border-border/70 bg-card p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-foreground">{field.label || "Repeatable Section"}</h3>
+                      {field.description && <p className="text-xs text-muted-foreground mt-0.5">{field.description}</p>}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs gap-1"
+                      onClick={() => handleInputChange(field.id, [...entries, {}])}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Entry
+                    </Button>
+                  </div>
+                  <div className="space-y-3">
+                    {entries.map((entry, entryIdx) => (
+                      <div key={entryIdx} className="p-3 rounded-lg border border-border/60 bg-muted/20 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-muted-foreground">Entry #{entryIdx + 1}</span>
+                          {entries.length > 1 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-xs text-destructive hover:text-destructive"
+                              onClick={() => {
+                                const next = entries.filter((_, i) => i !== entryIdx);
+                                handleInputChange(field.id, next);
+                              }}
+                            >
+                              <Trash2 className="h-3 w-3 mr-1" />
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                        {subFields.map((sf) => (
+                          <div key={sf.id} className="space-y-1">
+                            <Label className="text-xs font-medium">{sf.label}</Label>
+                            <Input
+                              type={sf.type === "number" ? "number" : sf.type === "date" ? "date" : "text"}
+                              placeholder={sf.placeholder || `Enter ${sf.label || "value"}...`}
+                              value={entry[sf.id] || ""}
+                              onChange={(e) => {
+                                const next = entries.map((item, i) =>
+                                  i === entryIdx ? { ...item, [sf.id]: e.target.value } : item
+                                );
+                                handleInputChange(field.id, next);
+                              }}
+                              className="text-xs"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </Card>
               );
             }
 

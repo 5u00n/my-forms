@@ -58,10 +58,13 @@ export default function AppLayout() {
     { to: "/forms/shared", label: "Shared Forms", icon: Users, active: location.pathname === "/forms/shared" },
   ];
 
+  const isBuilderRoute = location.pathname.startsWith("/forms/builder");
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 w-full border-b border-border/80 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      {/* Top Navigation Bar (hidden on full-screen Form Builder) */}
+      {!isBuilderRoute && (
+        <header className="sticky top-0 z-30 w-full border-b border-border/80 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           {/* Left: Brand & Navigation */}
           <div className="flex items-center gap-6">
@@ -185,9 +188,10 @@ export default function AppLayout() {
           })}
         </div>
       </header>
+      )}
 
       {/* Main Content */}
-      <main className="flex-1 p-4 sm:p-6 md:p-8 overflow-auto max-w-7xl w-full mx-auto">
+      <main className={isBuilderRoute ? "flex-1 w-full" : "flex-1 p-4 sm:p-6 md:p-8 overflow-auto max-w-7xl w-full mx-auto"}>
         <Outlet />
       </main>
     </div>

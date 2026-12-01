@@ -731,9 +731,9 @@ export default function FormBuilderPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-gray-900 -m-6 md:-m-8">
+    <div className="min-h-screen bg-white dark:bg-gray-900">
       {/* Modern Google Forms & Docs-style Header */}
-      <div className="bg-white/95 dark:bg-gray-900/95 backdrop-blur border-b border-gray-200 dark:border-gray-700/80 sticky top-14 z-20 shadow-xs">
+      <div className="bg-white/95 dark:bg-gray-900/95 backdrop-blur border-b border-gray-200 dark:border-gray-700/80 sticky top-0 z-30 shadow-xs">
         <div className="px-3 py-2 md:px-6 md:py-2.5 max-w-7xl mx-auto flex items-center justify-between gap-2">
           {/* Left: Navigation & Document Title */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -881,8 +881,8 @@ export default function FormBuilderPage() {
           {/* Field types sidebar - optional, toggle via header "Palette" button */}
           {!previewMode && showFieldTypesSidebar && (
             <div
-              className="hidden md:block w-64 shrink-0 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 p-4 overflow-y-auto"
-              style={{ minHeight: "calc(100vh - 64px)", maxHeight: "calc(100vh - 64px)" }}
+              className="hidden md:block w-64 shrink-0 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 p-4 overflow-y-auto sticky top-14"
+              style={{ minHeight: "calc(100vh - 56px)", maxHeight: "calc(100vh - 56px)" }}
             >
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">Field Palette</h3>
@@ -1324,7 +1324,7 @@ export default function FormBuilderPage() {
 
           {/* Right toolbar - Google Forms style */}
           {!previewMode && (
-            <div className="hidden md:flex flex-col items-center gap-2 w-14 py-6 border-l border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shrink-0 sticky top-24 h-[calc(100vh-6rem)]">
+            <div className="hidden md:flex flex-col items-center gap-2 w-14 py-6 border-l border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shrink-0 sticky top-14 h-[calc(100vh-3.5rem)]">
               <Button
                 variant="ghost"
                 size="icon"
