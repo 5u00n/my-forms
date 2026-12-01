@@ -1,0 +1,585 @@
+import React, { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { toast } from "@/lib/toast";
+import {
+  CheckCircle,
+  FileText,
+  Upload,
+  Send,
+  RefreshCw,
+  Sun,
+  Moon,
+  AlertCircle,
+  LogIn,
+  LogOut,
+} from "lucide-react";
+import formService from "@/services/formService";
+import { useAuthStore } from "@/stores/authStore";
+
+export default function PublicFormViewPage({ previewForm = null }) {
+  const { formId } = useParams();
+  const navigate = useNavigate();
+  const { user, logout } = useAuthStore();
+
+  const [form, setForm] = useState(previewForm);
+  const [formData, setFormData] = useState({});
+  const [files, setFiles] = useState({});
+  const [errors, setErrors] = useState({});
+  const [isLoading, setIsLoading] = useState(!previewForm);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  // Theme toggle
+  const [theme, setTheme] = useState(() => {
+    return document.documentElement.classList.contains("dark") ? "dark" : "light";
+  });
+
+  const toggleTheme = () => {
+    const nextTheme = theme === "dark" ? "light" : "dark";
+    setTheme(nextTheme);
+    if (nextTheme === "dark") {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  };
+
+  useEffect(() => {
+    if (previewForm) {
+      setForm(previewForm);
+      return;
+    }
+
+    const fetchForm = async () => {
+      setIsLoading(true);
+      try {
+        const loaded = await formService.getFormById(formId);
+        if (!loaded) {
+          toast.error("Form not found or has been closed");
+          return;
+        }
+        setForm(loaded);
+      } catch (err) {
+        toast.error("Error loading form: " + err.message);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchForm();
+  }, [formId, previewForm]);
+
+  const handleInputChange = (fieldId, value) => {
+    setFormData((prev) => ({ ...prev, [fieldId]: value }));
+    if (errors[fieldId]) {
+      setErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[fieldId];
+        return copy;
+      });
+    }
+  };
+
+  const handleCheckboxChange = (fieldId, option, isChecked) => {
+    const current = Array.isArray(formData[fieldId]) ? [...formData[fieldId]] : [];
+    if (isChecked) {
+      if (!current.includes(option)) current.push(option);
+    } else {
+      const idx = current.indexOf(option);
+      if (idx > -1) current.splice(idx, 1);
+    }
+    handleInputChange(fieldId, current);
+  };
+
+  const handleFileUpload = (fieldId, file) => {
+    if (!file) return;
+    setFiles((prev) => ({ ...prev, [fieldId]: file }));
+    handleInputChange(fieldId, file.name);
+  };
+
+  const validate = () => {
+    const newErrors = {};
+    const fields = form?.fields || [];
+
+    fields.forEach((field) => {
+      if (field.required) {
+        const val = formData[field.id];
+        if (
+          val === undefined ||
+          val === null ||
+          val === "" ||
+          (Array.isArray(val) && val.length === 0)
+        ) {
+          newErrors[field.id] = `${field.label || "This field"} is required`;
+        }
+      }
+    });
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!validate()) {
+      toast.error("Please fill in all required questions");
+      return;
+    }
+
+    if (previewForm) {
+      toast.info("This is a preview — responses are not saved.");
+      setSubmitted(true);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      // Upload any attached files first
+      const submissionData = { ...formData };
+      for (const [fieldId, file] of Object.entries(files)) {
+        try {
+          const uploadRes = await formService.uploadFile(file, form.id, fieldId);
+          submissionData[fieldId] = uploadRes.url;
+          submissionData[`${fieldId}_meta`] = uploadRes;
+        } catch (uploadErr) {
+          console.warn("File upload failed, keeping file name:", uploadErr);
+        }
+      }
+
+      await formService.submitResponse(form.id, submissionData);
+      setSubmitted(true);
+      toast.success("Response submitted successfully!");
+    } catch (err) {
+      toast.error("Failed to submit response: " + err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3">
+        <RefreshCw className="h-8 w-8 animate-spin text-primary" />
+        <p className="text-sm text-muted-foreground">Loading form...</p>
+      </div>
+    );
+  }
+
+  if (!form) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3 max-w-md mx-auto text-center px-4">
+        <AlertCircle className="h-10 w-10 text-amber-500" />
+        <h2 className="text-lg font-bold text-foreground">Form Not Found</h2>
+        <p className="text-xs text-muted-foreground">
+          This form is either private, draft, or does not exist. Please check the URL or contact the form owner.
+        </p>
+      </div>
+    );
+  }
+
+  // Completion screen
+  if (submitted) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center px-4 py-12">
+        <Card className="max-w-md w-full rounded-2xl border border-border/80 p-8 text-center bg-card shadow-xl space-y-4">
+          <div className="h-16 w-16 mx-auto rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+            <CheckCircle className="h-8 w-8" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-foreground">Response Recorded</h2>
+            <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
+              {form.settings?.submitConfirmation || "Thank you! Your response has been submitted successfully."}
+            </p>
+          </div>
+
+          <div className="pt-4 border-t border-border/60">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setFormData({});
+                setFiles({});
+                setSubmitted(false);
+              }}
+              className="text-xs"
+            >
+              Submit Another Response
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  const fields = form.fields || [];
+  const formSettings = form.settings || {};
+
+  return (
+    <div
+      className={`${previewForm ? "py-6" : "min-h-screen"} bg-background text-foreground flex flex-col`}
+      style={{
+        fontFamily:
+          formSettings.fontFamily &&
+          !formSettings.fontFamily.startsWith("font-") &&
+          formSettings.fontFamily !== "default"
+            ? formSettings.fontFamily
+            : undefined,
+      }}
+    >
+      {/* Top brand header (only on standalone public view, hidden in builder preview) */}
+      {!previewForm && (
+        <header className="border-b border-border/60 bg-card/60 backdrop-blur px-4 sm:px-8 py-3 flex items-center justify-between">
+          <div
+            className="flex items-center gap-2 cursor-pointer hover:opacity-90 transition-opacity"
+            onClick={() => navigate("/forms")}
+          >
+            <div className="h-7 w-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-bold">
+              <FileText className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-semibold tracking-tight text-foreground">Forms Engine</span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleTheme}
+              className="h-8 w-8 rounded-md text-muted-foreground hover:text-foreground"
+              title="Toggle Theme"
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+
+            {/* Login / Profile button on Top Right */}
+            {user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" className="h-8 w-8 rounded-full p-0 ring-1 ring-border hover:ring-primary/40">
+                    <Avatar className="h-8 w-8">
+                      <AvatarImage src={user?.photoURL} alt={user?.displayName || "User"} />
+                      <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                        {(user?.displayName || user?.email || "U").charAt(0).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuLabel className="font-normal text-xs text-muted-foreground">
+                    Signed in as
+                    <p className="font-medium text-foreground truncate mt-0.5">{user?.email}</p>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate("/forms")} className="cursor-pointer">
+                    <FileText className="h-4 w-4 mr-2" />
+                    <span>My Dashboard</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={async () => {
+                      await logout();
+                      toast.success("Signed out");
+                    }}
+                    className="text-destructive focus:text-destructive cursor-pointer"
+                  >
+                    <LogOut className="h-4 w-4 mr-2" />
+                    <span>Sign Out</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate("/login")}
+                className="h-8 text-xs gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>Sign In</span>
+              </Button>
+            )}
+          </div>
+        </header>
+      )}
+
+      {/* Main form card */}
+      <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 space-y-6">
+        {/* Form Title & Description Card */}
+        <Card
+          className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden"
+          style={
+            formSettings.headerBackground
+              ? {
+                  background: `linear-gradient(to bottom, rgba(0,0,0,.25), rgba(0,0,0,.45)), url(${formSettings.headerBackground}) center/cover`,
+                  color: "#ffffff",
+                }
+              : formSettings.headerBackgroundColor && formSettings.headerBackgroundColor !== "#ffffff"
+              ? {
+                  backgroundColor: formSettings.headerBackgroundColor,
+                  color: formSettings.headerTextColor || "#202124",
+                }
+              : undefined
+          }
+        >
+          {!formSettings.headerBackground && (
+            <div className="h-2.5 bg-gradient-to-r from-primary via-purple-500 to-indigo-500" />
+          )}
+          <CardHeader className="p-6">
+            <CardTitle className="text-2xl font-bold tracking-tight">
+              {form.title || form.name || "Untitled Form"}
+            </CardTitle>
+            {form.description && (
+              <p className="text-xs opacity-85 leading-relaxed mt-2 whitespace-pre-line">
+                {form.description}
+              </p>
+            )}
+            <div className="pt-2 text-[11px] text-destructive font-medium">
+              * Indicates required question
+            </div>
+          </CardHeader>
+        </Card>
+
+        {/* Questions list */}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {fields.map((field, index) => {
+            if (field.type === "separator") {
+              return (
+                <div key={field.id} className="pt-4 pb-2 border-b border-border/80">
+                  {field.label && <h3 className="text-base font-semibold text-foreground">{field.label}</h3>}
+                  {field.description && <p className="text-xs text-muted-foreground mt-0.5">{field.description}</p>}
+                </div>
+              );
+            }
+
+            const hasError = Boolean(errors[field.id]);
+
+            return (
+              <Card
+                key={field.id}
+                className={`rounded-xl border bg-card p-5 transition-all ${
+                  hasError ? "border-destructive ring-1 ring-destructive/40" : "border-border/70"
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <Label className="text-sm font-semibold text-foreground flex items-center gap-1">
+                      <span>{field.label || `Question ${index + 1}`}</span>
+                      {field.required && <span className="text-destructive">*</span>}
+                    </Label>
+                  </div>
+
+                  {field.description && (
+                    <p className="text-xs text-muted-foreground">{field.description}</p>
+                  )}
+
+                  {/* Field inputs by type */}
+                  <div className="pt-2">
+                    {field.type === "textarea" ? (
+                      <Textarea
+                        placeholder={field.placeholder || "Your answer..."}
+                        value={formData[field.id] || ""}
+                        onChange={(e) => handleInputChange(field.id, e.target.value)}
+                        rows={3}
+                        className="text-xs"
+                      />
+                    ) : field.type === "select" ? (
+                      <Select
+                        value={formData[field.id] || ""}
+                        onValueChange={(val) => handleInputChange(field.id, val)}
+                      >
+                        <SelectTrigger className="text-xs">
+                          <SelectValue placeholder={field.placeholder || "Choose an option"} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(field.options || []).map((opt, i) => (
+                            <SelectItem key={i} value={opt} className="text-xs">
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : field.type === "radio" ? (
+                      <RadioGroup
+                        value={formData[field.id] || ""}
+                        onValueChange={(val) => handleInputChange(field.id, val)}
+                        className="space-y-2"
+                      >
+                        {(field.options || []).map((opt, i) => (
+                          <div key={i} className="flex items-center space-x-2">
+                            <RadioGroupItem value={opt} id={`${field.id}_opt_${i}`} />
+                            <Label htmlFor={`${field.id}_opt_${i}`} className="text-xs font-normal cursor-pointer">
+                              {opt}
+                            </Label>
+                          </div>
+                        ))}
+                      </RadioGroup>
+                    ) : field.type === "checkbox" || field.type === "multiselect" ? (
+                      <div className="space-y-2">
+                        {(field.options || []).map((opt, i) => {
+                          const isChecked = Array.isArray(formData[field.id]) && formData[field.id].includes(opt);
+                          return (
+                            <div key={i} className="flex items-center space-x-2">
+                              <Checkbox
+                                id={`${field.id}_chk_${i}`}
+                                checked={isChecked}
+                                onCheckedChange={(chk) => handleCheckboxChange(field.id, opt, Boolean(chk))}
+                              />
+                              <Label htmlFor={`${field.id}_chk_${i}`} className="text-xs font-normal cursor-pointer">
+                                {opt}
+                              </Label>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : field.type === "file" || field.type === "image" ? (
+                      <div className="flex items-center gap-3">
+                        <Input
+                          type="file"
+                          accept={field.type === "image" ? "image/*" : field.acceptedTypes || undefined}
+                          onChange={(e) => handleFileUpload(field.id, e.target.files?.[0])}
+                          className="text-xs cursor-pointer file:cursor-pointer"
+                        />
+                      </div>
+                    ) : field.type === "rating" ? (
+                      <div className="flex items-center gap-2">
+                        {Array.from({ length: Number(field.maxRating) || 5 }, (_, idx) => idx + 1).map((star) => (
+                          <button
+                            type="button"
+                            key={star}
+                            onClick={() => handleInputChange(field.id, star)}
+                            className="p-1 hover:scale-110 transition-transform"
+                          >
+                            <Sparkles
+                              className={`h-6 w-6 ${
+                                Number(formData[field.id]) >= star
+                                  ? "text-amber-400 fill-amber-400"
+                                  : "text-muted-foreground/40"
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : field.type === "scale" ? (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {Array.from(
+                            { length: (Number(field.max) || 10) - (Number(field.min) || 1) + 1 },
+                            (_, idx) => (Number(field.min) || 1) + idx
+                          ).map((val) => {
+                            const selected = Number(formData[field.id]) === val;
+                            return (
+                              <button
+                                type="button"
+                                key={val}
+                                onClick={() => handleInputChange(field.id, val)}
+                                className={`h-8 w-8 rounded-md text-xs font-medium border transition-colors ${
+                                  selected
+                                    ? "bg-primary text-primary-foreground border-primary"
+                                    : "bg-background hover:bg-muted border-border"
+                                }`}
+                              >
+                                {val}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {(field.minLabel || field.maxLabel) && (
+                          <div className="flex justify-between text-[11px] text-muted-foreground">
+                            <span>{field.minLabel}</span>
+                            <span>{field.maxLabel}</span>
+                          </div>
+                        )}
+                      </div>
+                    ) : field.type === "address" ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {(field.lines || ["Street", "City", "State", "Zip Code"]).map((lineLabel, i) => (
+                          <Input
+                            key={i}
+                            placeholder={lineLabel}
+                            value={(formData[field.id] && formData[field.id][lineLabel]) || ""}
+                            onChange={(e) =>
+                              handleInputChange(field.id, {
+                                ...(typeof formData[field.id] === "object" ? formData[field.id] : {}),
+                                [lineLabel]: e.target.value,
+                              })
+                            }
+                            className={`text-xs ${i === 0 ? "sm:col-span-2" : ""}`}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <Input
+                        type={
+                          field.type === "number"
+                            ? "number"
+                            : field.type === "date"
+                            ? "date"
+                            : field.type === "time"
+                            ? "time"
+                            : field.type === "datetime"
+                            ? "datetime-local"
+                            : field.type === "email"
+                            ? "email"
+                            : field.type === "url"
+                            ? "url"
+                            : field.type === "phone"
+                            ? "tel"
+                            : "text"
+                        }
+                        placeholder={field.placeholder || "Your answer..."}
+                        value={formData[field.id] || ""}
+                        onChange={(e) => handleInputChange(field.id, e.target.value)}
+                        className="text-xs"
+                      />
+                    )}
+                  </div>
+
+                  {hasError && (
+                    <p className="text-[11px] text-destructive pt-1 flex items-center gap-1">
+                      <AlertCircle className="h-3 w-3" />
+                      <span>{errors[field.id]}</span>
+                    </p>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+
+          {/* Submit button bar */}
+          <div className="flex items-center justify-between pt-4 pb-12">
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="gap-2 px-6 h-10 shadow-md font-medium"
+            >
+              <Send className="h-4 w-4" />
+              <span>{isSubmitting ? "Submitting..." : "Submit Response"}</span>
+            </Button>
+
+            <span className="text-[11px] text-muted-foreground">
+              Never submit passwords through online forms.
+            </span>
+          </div>
+        </form>
+      </main>
+    </div>
+  );
+}
