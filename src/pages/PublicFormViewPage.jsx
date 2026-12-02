@@ -511,7 +511,7 @@ export default function PublicFormViewPage({ previewForm = null }) {
                           ))}
                         </SelectContent>
                       </Select>
-                    ) : field.type === "radio" ? (
+                    ) : field.type === "radio" || field.type === "yesNo" ? (
                       <RadioGroup
                         value={formData[field.id] || ""}
                         onValueChange={(val) => handleInputChange(field.id, val)}
@@ -659,17 +659,17 @@ export default function PublicFormViewPage({ previewForm = null }) {
           })}
 
           {/* Submit button bar */}
-          <div className="flex items-center justify-between pt-4 pb-12">
+          <div className="flex flex-col items-stretch gap-3 pt-4 pb-12 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="gap-2 px-6 h-10 shadow-md font-medium"
+              className="w-full sm:w-auto shrink-0 gap-2 px-6 h-11 sm:h-10 shadow-md font-medium"
             >
-              <Send className="h-4 w-4" />
+              <Send className="h-4 w-4" aria-hidden="true" />
               <span>{isSubmitting ? "Submitting..." : "Submit Response"}</span>
             </Button>
 
-            <span className="text-[11px] text-muted-foreground">
+            <span className="min-w-0 text-[11px] text-muted-foreground text-center sm:text-right">
               Never submit passwords through online forms.
             </span>
           </div>

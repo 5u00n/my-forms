@@ -154,6 +154,7 @@ const EditResponseModal = ({ isOpen, onClose, response, form, onSave, isLoading 
           </div>
         );
 
+      case "yesNo":
       case "radio":
         return (
           <div key={field.id} className="space-y-2">

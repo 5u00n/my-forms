@@ -17,6 +17,26 @@ import {
 } from "firebase/storage";
 import { db, storage, auth } from "@/lib/firebase";
 
+/**
+ * Recursively removes `undefined` properties from objects before writing to
+ * Firebase Realtime Database, which rejects `undefined` values in `set`/`update`.
+ */
+function stripUndefined(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => (item === undefined ? null : stripUndefined(item)));
+  }
+  if (value !== null && typeof value === "object") {
+    const cleaned = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (val !== undefined) {
+        cleaned[key] = stripUndefined(val);
+      }
+    }
+    return cleaned;
+  }
+  return value;
+}
+
 export async function buildReferenceData(filters = {}, formFields = []) {
   // Provides reference choices for studentSelect, classSelect, subjectSelect if present
   return {
@@ -59,7 +79,7 @@ export const formService = {
     try {
       const user = auth.currentUser;
       const formId = this._generateFormId(formData.title || formData.name);
-      const formRecord = {
+      const formRecord = stripUndefined({
         ...formData,
         id: formId,
         title: formData.title || formData.name || "Untitled Form",
@@ -73,7 +93,7 @@ export const formService = {
           allowAnonymous: true,
           submitConfirmation: "Thank you for your submission!",
         },
-      };
+      });
 
       // Save under forms collection
       const targetRef = dbRef(db, `forms/${formId}`);
@@ -189,10 +209,10 @@ export const formService = {
   async updateForm(formId, updates) {
     try {
       const now = new Date().toISOString();
-      const payload = {
+      const payload = stripUndefined({
         ...updates,
         updatedAt: now,
-      };
+      });
 
       await update(dbRef(db, `forms/${formId}`), payload);
 

@@ -24,6 +24,7 @@ import {
   FileText,
   Upload,
   CheckSquare,
+  CheckCircle2,
   List,
   Phone,
   Eye,
@@ -69,6 +70,7 @@ const fieldTypes = [
   { id: "multiselect", label: "Multi-Select", icon: List, description: "Multiple selection dropdown", iconColor: "text-indigo-600" },
   { id: "checkbox", label: "Checkbox", icon: CheckSquare, description: "Multiple choice checkboxes", iconColor: "text-teal-600" },
   { id: "radio", label: "Radio Buttons", icon: CheckSquare, description: "Single choice radio buttons", iconColor: "text-cyan-600" },
+  { id: "yesNo", label: "Yes / No", icon: CheckCircle2, description: "Single choice Yes or No", iconColor: "text-emerald-600" },
   { id: "rating", label: "Rating", icon: Star, description: "Star rating field", iconColor: "text-yellow-600" },
   { id: "scale", label: "Scale", icon: Sliders, description: "Linear scale (1-10)", iconColor: "text-yellow-600" },
   { id: "file", label: "File Upload", icon: Upload, description: "File upload field", iconColor: "text-red-600" },
@@ -95,6 +97,7 @@ const typeDropdownOptions = [
   { id: "email", label: "Email" },
   { id: "number", label: "Number" },
   { id: "radio", label: "Multiple choice" },
+  { id: "yesNo", label: "Yes / No" },
   { id: "checkbox", label: "Checkboxes" },
   { id: "select", label: "Dropdown" },
   { id: "scale", label: "Linear scale" },
@@ -343,6 +346,9 @@ export default function FormBuilderPage() {
       case "checkbox":
       case "radio":
         baseField.options = ["Option 1", "Option 2"];
+        break;
+      case "yesNo":
+        baseField.options = ["Yes", "No"];
         break;
       case "file":
         baseField.acceptedTypes = "image/*,.pdf,.doc,.docx";
@@ -1186,13 +1192,18 @@ export default function FormBuilderPage() {
                                       const merged = {
                                         ...defaults,
                                         id: field.id,
-                                        label: field.label,
-                                        required: field.required,
-                                        description: field.description,
-                                        placeholder: field.placeholder,
+                                        label: field.label ?? defaults.label,
+                                        required: field.required ?? defaults.required,
+                                        description: field.description ?? defaults.description,
+                                        placeholder: field.placeholder ?? defaults.placeholder,
                                         validation: field.validation || {},
                                       };
-                                      if (
+                                      if (typeId === "yesNo") {
+                                        merged.options =
+                                          field.type === "yesNo" && Array.isArray(field.options)
+                                            ? field.options
+                                            : ["Yes", "No"];
+                                      } else if (
                                         ["select", "multiselect", "checkbox", "radio"].includes(typeId) &&
                                         Array.isArray(field.options)
                                       ) {
@@ -1289,7 +1300,7 @@ export default function FormBuilderPage() {
                                       preview={false}
                                       responseOnly
                                       onOptionsChange={
-                                        ["select", "multiselect", "checkbox", "radio"].includes(field.type)
+                                        ["select", "multiselect", "checkbox", "radio", "yesNo"].includes(field.type)
                                           ? (opts) => updateField(field.id, { options: opts })
                                           : undefined
                                       }

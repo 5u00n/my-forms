@@ -97,7 +97,7 @@ const FieldConfigDialog = ({ field, isOpen, onClose, onUpdate, formSettings = {}
           )}
 
           {/* Field-specific Configuration */}
-          {(field.type === "select" || field.type === "multiselect" || field.type === "checkbox" || field.type === "radio") && (
+          {(field.type === "select" || field.type === "multiselect" || field.type === "checkbox" || field.type === "radio" || field.type === "yesNo") && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <Label>Options</Label>

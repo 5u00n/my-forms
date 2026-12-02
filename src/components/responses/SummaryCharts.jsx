@@ -23,7 +23,7 @@ const SummaryCharts = ({ form, filteredResponses }) => {
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {summaryFields.map((field) => {
-          const isChoice = ["select", "radio", "checkbox"].includes(field.type);
+          const isChoice = ["select", "radio", "yesNo", "checkbox"].includes(field.type);
           const isMulti = field.type === "checkbox";
           const options = field.options || [];
           const counts = {};

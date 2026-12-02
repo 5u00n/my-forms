@@ -21,7 +21,7 @@ const FormFieldRenderer = ({ field, preview, responseOnly = false, onOptionsChan
   const [value, setValue] = useState("");
   const [selectedOptions, setSelectedOptions] = useState([]);
 
-  const isBuilderChoice = !preview && responseOnly && onOptionsChange && ["select", "multiselect", "checkbox", "radio"].includes(field.type);
+  const isBuilderChoice = !preview && responseOnly && onOptionsChange && ["select", "multiselect", "checkbox", "radio", "yesNo"].includes(field.type);
   const options = field.options || [];
   const handleAddOption = () => {
     const newOptions = [...options, `Option ${options.length + 1}`];
@@ -273,6 +273,7 @@ const FormFieldRenderer = ({ field, preview, responseOnly = false, onOptionsChan
             ))}
           </div>
         );
+      case "yesNo":
       case "radio":
         if (isBuilderChoice) {
           return (
