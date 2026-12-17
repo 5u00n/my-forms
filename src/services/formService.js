@@ -153,10 +153,14 @@ export const formService = {
             ]),
             3500
           );
-          let count = 0;
-          if (publicSnap?.exists()) count += Object.keys(publicSnap.val()).length;
-          if (formRespSnap?.exists()) count += Object.keys(formRespSnap.val()).length;
-          return { ...form, responseCount: count };
+          const responseKeys = new Set();
+          if (publicSnap?.exists()) {
+            Object.keys(publicSnap.val()).forEach((k) => responseKeys.add(k));
+          }
+          if (formRespSnap?.exists()) {
+            Object.keys(formRespSnap.val()).forEach((k) => responseKeys.add(k));
+          }
+          return { ...form, responseCount: responseKeys.size };
         } catch {
           return { ...form, responseCount: form.responseCount || 0 };
         }
