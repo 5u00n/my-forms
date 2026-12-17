@@ -316,13 +316,13 @@ export const formService = {
   async submitResponse(formId, responseData) {
     try {
       const user = auth.currentUser;
-      const responsePayload = {
+      const responsePayload = stripUndefined({
         id: `resp_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
         formId,
         data: responseData,
         submittedAt: new Date().toISOString(),
         submittedBy: user ? { uid: user.uid, email: user.email, name: user.displayName } : "anonymous",
-      };
+      });
 
       const newRef = push(dbRef(db, `publicFormResponses/${formId}`));
       responsePayload.id = newRef.key;

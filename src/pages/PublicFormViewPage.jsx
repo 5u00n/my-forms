@@ -50,6 +50,10 @@ export default function PublicFormViewPage({ previewForm = null }) {
   const [isLoading, setIsLoading] = useState(!previewForm);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [isDraftInitialized, setIsDraftInitialized] = useState(false);
+  const [hasSavedDraft, setHasSavedDraft] = useState(false);
+
+  const draftStorageKey = !previewForm && formId ? `my_forms_draft_${formId}` : null;
 
   // Theme toggle
   const [theme, setTheme] = useState(() => {
@@ -91,6 +95,82 @@ export default function PublicFormViewPage({ previewForm = null }) {
     fetchForm();
   }, [formId, previewForm]);
 
+  const sanitizeDraftData = (data, formFields = []) => {
+    const fileFieldIds = new Set(
+      formFields
+        .filter((f) => f.type === "file" || f.type === "image")
+        .map((f) => f.id)
+    );
+    const cleaned = {};
+    Object.entries(data || {}).forEach(([key, val]) => {
+      if (fileFieldIds.has(key)) return;
+      if (val !== undefined && val !== null && val !== "") {
+        cleaned[key] = val;
+      }
+    });
+    return cleaned;
+  };
+
+  // Restore saved draft from localStorage once form is loaded
+  useEffect(() => {
+    if (!draftStorageKey || !form) {
+      setIsDraftInitialized(true);
+      return;
+    }
+
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const restored = sanitizeDraftData(parsed, form.fields || []);
+          if (Object.keys(restored).length > 0) {
+            setFormData(restored);
+            setHasSavedDraft(true);
+            toast.info("Restored your saved draft");
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed draft in localStorage
+    } finally {
+      setIsDraftInitialized(true);
+    }
+  }, [draftStorageKey, form?.id]);
+
+  // Auto-save formData to localStorage
+  useEffect(() => {
+    if (!isDraftInitialized || !draftStorageKey || !form || submitted) return;
+
+    try {
+      const toSave = sanitizeDraftData(formData, form.fields || []);
+      if (Object.keys(toSave).length > 0) {
+        localStorage.setItem(draftStorageKey, JSON.stringify(toSave));
+        setHasSavedDraft(true);
+      } else {
+        localStorage.removeItem(draftStorageKey);
+        setHasSavedDraft(false);
+      }
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }, [formData, isDraftInitialized, draftStorageKey, form, submitted]);
+
+  const handleClearDraft = () => {
+    if (draftStorageKey) {
+      try {
+        localStorage.removeItem(draftStorageKey);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setFormData({});
+    setFiles({});
+    setErrors({});
+    setHasSavedDraft(false);
+    toast.info("Draft cleared");
+  };
+
   const handleInputChange = (fieldId, value) => {
     setFormData((prev) => ({ ...prev, [fieldId]: value }));
     if (errors[fieldId]) {
@@ -119,32 +199,72 @@ export default function PublicFormViewPage({ previewForm = null }) {
     handleInputChange(fieldId, file.name);
   };
 
+  const hasScalarValue = (val) => {
+    if (val === undefined || val === null) return false;
+    if (typeof val === "string") return val.trim() !== "";
+    if (Array.isArray(val)) return val.length > 0;
+    if (typeof val === "object") {
+      return Object.values(val).some((v) => hasScalarValue(v));
+    }
+    return true;
+  };
+
+  const hasFieldValue = (field, val) => {
+    if (field.type === "repeatableSection") {
+      return Array.isArray(val) && val.some((entry) => hasScalarValue(entry));
+    }
+    return hasScalarValue(val);
+  };
+
   const validate = () => {
     const newErrors = {};
     const fields = form?.fields || [];
 
     fields.forEach((field) => {
-      if (field.required) {
-        const val = formData[field.id];
-        if (
-          val === undefined ||
-          val === null ||
-          val === "" ||
-          (Array.isArray(val) && val.length === 0)
-        ) {
-          newErrors[field.id] = `${field.label || "This field"} is required`;
+      if (field.type === "separator") return;
+
+      const val = formData[field.id];
+      if (field.required && !hasFieldValue(field, val)) {
+        newErrors[field.id] = `${field.label || "This field"} is required`;
+        return;
+      }
+
+      if (field.type === "repeatableSection" && Array.isArray(field.fields)) {
+        const entries = Array.isArray(val) ? val : [];
+        const requiredSubFields = field.fields.filter((sf) => sf.required);
+        if (requiredSubFields.length > 0 && (field.required || entries.some((e) => hasScalarValue(e)))) {
+          const hasMissingSub = (entries.length > 0 ? entries : [{}]).some((entry) =>
+            requiredSubFields.some((sf) => !hasScalarValue(entry?.[sf.id]))
+          );
+          if (hasMissingSub) {
+            newErrors[field.id] = `Please complete all required fields in ${field.label || "this section"}`;
+          }
         }
       }
     });
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return newErrors;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) {
-      toast.error("Please fill in all required questions");
+    const validationErrors = validate();
+    const errorIds = Object.keys(validationErrors);
+    if (errorIds.length > 0) {
+      const labels = errorIds
+        .map((id) => {
+          const f = (form?.fields || []).find((item) => item.id === id);
+          return f?.label || "Required question";
+        })
+        .slice(0, 2);
+      const extra = errorIds.length > 2 ? ` (+${errorIds.length - 2} more)` : "";
+      toast.error(`Please fill in: ${labels.join(", ")}${extra}`);
+
+      const firstEl = document.querySelector(`[data-field-id="${errorIds[0]}"]`);
+      if (firstEl) {
+        firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
 
@@ -169,6 +289,14 @@ export default function PublicFormViewPage({ previewForm = null }) {
       }
 
       await formService.submitResponse(form.id, submissionData);
+      if (draftStorageKey) {
+        try {
+          localStorage.removeItem(draftStorageKey);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      setHasSavedDraft(false);
       setSubmitted(true);
       toast.success("Response submitted successfully!");
       if (form.settings?.redirectUrl) {
@@ -368,10 +496,7 @@ export default function PublicFormViewPage({ previewForm = null }) {
         {/* Progress Indicator */}
         {fields.filter((f) => f.type !== "separator").length > 0 && (() => {
           const answerable = fields.filter((f) => f.type !== "separator");
-          const answered = answerable.filter((f) => {
-            const v = formData[f.id];
-            return v !== undefined && v !== null && v !== "" && (!Array.isArray(v) || v.length > 0);
-          }).length;
+          const answered = answerable.filter((f) => hasFieldValue(f, formData[f.id])).length;
           const pct = Math.round((answered / answerable.length) * 100);
           return (
             <div className="space-y-1.5">
@@ -401,11 +526,21 @@ export default function PublicFormViewPage({ previewForm = null }) {
                 ? formData[field.id]
                 : [{}];
               const subFields = field.fields || [];
+              const sectionError = Boolean(errors[field.id]);
               return (
-                <Card key={field.id} className="rounded-xl border border-border/70 bg-card p-5 space-y-4">
+                <Card
+                  key={field.id}
+                  data-field-id={field.id}
+                  className={`rounded-xl border bg-card p-5 space-y-4 transition-all ${
+                    sectionError ? "border-destructive ring-1 ring-destructive/40" : "border-border/70"
+                  }`}
+                >
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-sm font-semibold text-foreground">{field.label || "Repeatable Section"}</h3>
+                      <h3 className="text-sm font-semibold text-foreground flex items-center gap-1">
+                        <span>{field.label || "Repeatable Section"}</span>
+                        {field.required && <span className="text-destructive">*</span>}
+                      </h3>
                       {field.description && <p className="text-xs text-muted-foreground mt-0.5">{field.description}</p>}
                     </div>
                     <Button
@@ -442,7 +577,10 @@ export default function PublicFormViewPage({ previewForm = null }) {
                         </div>
                         {subFields.map((sf) => (
                           <div key={sf.id} className="space-y-1">
-                            <Label className="text-xs font-medium">{sf.label}</Label>
+                            <Label className="text-xs font-medium flex items-center gap-1">
+                              <span>{sf.label}</span>
+                              {sf.required && <span className="text-destructive">*</span>}
+                            </Label>
                             <Input
                               type={sf.type === "number" ? "number" : sf.type === "date" ? "date" : "text"}
                               placeholder={sf.placeholder || `Enter ${sf.label || "value"}...`}
@@ -460,6 +598,12 @@ export default function PublicFormViewPage({ previewForm = null }) {
                       </div>
                     ))}
                   </div>
+                  {sectionError && (
+                    <p className="text-[11px] text-destructive pt-1 flex items-center gap-1">
+                      <AlertCircle className="h-3 w-3" />
+                      <span>{errors[field.id]}</span>
+                    </p>
+                  )}
                 </Card>
               );
             }
@@ -469,6 +613,7 @@ export default function PublicFormViewPage({ previewForm = null }) {
             return (
               <Card
                 key={field.id}
+                data-field-id={field.id}
                 className={`rounded-xl border bg-card p-5 transition-all ${
                   hasError ? "border-destructive ring-1 ring-destructive/40" : "border-border/70"
                 }`}
@@ -517,7 +662,12 @@ export default function PublicFormViewPage({ previewForm = null }) {
                         onValueChange={(val) => handleInputChange(field.id, val)}
                         className="space-y-2"
                       >
-                        {(field.options || []).map((opt, i) => (
+                        {(field.options && field.options.length > 0
+                          ? field.options
+                          : field.type === "yesNo"
+                          ? ["Yes", "No"]
+                          : []
+                        ).map((opt, i) => (
                           <div key={i} className="flex items-center space-x-2">
                             <RadioGroupItem value={opt} id={`${field.id}_opt_${i}`} />
                             <Label htmlFor={`${field.id}_opt_${i}`} className="text-xs font-normal cursor-pointer">
@@ -660,18 +810,38 @@ export default function PublicFormViewPage({ previewForm = null }) {
 
           {/* Submit button bar */}
           <div className="flex flex-col items-stretch gap-3 pt-4 pb-12 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full sm:w-auto shrink-0 gap-2 px-6 h-11 sm:h-10 shadow-md font-medium"
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              <span>{isSubmitting ? "Submitting..." : "Submit Response"}</span>
-            </Button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full sm:w-auto shrink-0 gap-2 px-6 h-11 sm:h-10 shadow-md font-medium"
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+                <span>{isSubmitting ? "Submitting..." : "Submit Response"}</span>
+              </Button>
+              {hasSavedDraft && !previewForm && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClearDraft}
+                  className="h-9 text-xs text-muted-foreground hover:text-destructive"
+                >
+                  Clear Draft
+                </Button>
+              )}
+            </div>
 
-            <span className="min-w-0 text-[11px] text-muted-foreground text-center sm:text-right">
-              Never submit passwords through online forms.
-            </span>
+            <div className="flex flex-col items-center sm:items-end gap-0.5 min-w-0">
+              {hasSavedDraft && !previewForm && (
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                  Draft saved locally
+                </span>
+              )}
+              <span className="text-[11px] text-muted-foreground text-center sm:text-right">
+                Never submit passwords through online forms.
+              </span>
+            </div>
           </div>
         </form>
       </main>
