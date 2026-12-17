@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ClipboardList, CalendarDays, Calendar, UserCheck, AlertCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
-const StatsCards = ({ stats, dedupeStats = { unique: 0, duplicates: 0 }, dedupeMode = "all", setDedupeMode }) => {
+const StatsCards = ({ stats = {}, dedupeStats = { unique: 0, duplicates: 0 }, dedupeMode = "all", setDedupeMode }) => {
   const hasDuplicates = (dedupeStats?.duplicates || 0) > 0;
 
   return (

@@ -369,6 +369,39 @@ export const formService = {
     }
   },
 
+  // Update response data
+  async updateFormResponse(formId, responseId, updatedData) {
+    try {
+      const payload = stripUndefined({
+        data: updatedData,
+        updatedAt: Date.now(),
+      });
+      await Promise.all([
+        update(dbRef(db, `publicFormResponses/${formId}/${responseId}`), payload),
+        update(dbRef(db, `formResponses/${formId}/${responseId}`), payload),
+      ]);
+      return true;
+    } catch (error) {
+      console.error("Error updating form response:", error);
+      throw error;
+    }
+  },
+
+  // Update response status
+  async updateResponseStatus(formId, responseId, status) {
+    try {
+      const payload = { status, updatedAt: Date.now() };
+      await Promise.all([
+        update(dbRef(db, `publicFormResponses/${formId}/${responseId}`), payload),
+        update(dbRef(db, `formResponses/${formId}/${responseId}`), payload),
+      ]);
+      return true;
+    } catch (error) {
+      console.error("Error updating response status:", error);
+      throw error;
+    }
+  },
+
   // Delete response
   async deleteResponse(formId, responseId) {
     try {

@@ -5,8 +5,8 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 
 const COLORS = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#14b8a6'];
 
-const SummaryCharts = ({ form, filteredResponses }) => {
-  const summaryFields = form.fields?.filter((f) => !["separator", "repeatableSection"].includes(f.type)) || [];
+const SummaryCharts = ({ form = {}, filteredResponses = [] }) => {
+  const summaryFields = form?.fields?.filter((f) => !["separator", "repeatableSection"].includes(f.type)) || [];
 
   if (summaryFields.length === 0) {
     return (

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -6,16 +6,16 @@ import { Trash2, Eye, Mail, Phone, Copy, Paperclip } from "lucide-react";
 import { evaluateAnswer } from "./ResponseAnswerComparisonTab";
 
 const ResponsesTable = ({
-  currentResponses,
-  selectedResponses,
-  setSelectedResponses,
-  handleViewResponse,
-  handleStatusChange,
-  handleDeleteClick,
-  form,
+  currentResponses = [],
+  selectedResponses = [],
+  setSelectedResponses = () => {},
+  handleViewResponse = () => {},
+  handleStatusChange = () => {},
+  handleDeleteClick = () => {},
+  form = {},
   startIndex,
   endIndex,
-  filteredResponses,
+  filteredResponses = [],
   totalPages,
   currentPage,
   setCurrentPage,

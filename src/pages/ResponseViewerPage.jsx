@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "@/lib/toast";
@@ -13,12 +12,9 @@ import {
   MessageSquare,
   BarChart3,
   Table as TableIcon,
-  CheckCircle2,
-  ExternalLink,
   Edit3,
 } from "lucide-react";
 import formService from "@/services/formService";
-import { useFormStore } from "@/stores/formStore";
 
 import StatsCards from "@/components/responses/StatsCards";
 import FiltersAndActions from "@/components/responses/FiltersAndActions";
@@ -26,7 +22,6 @@ import ResponsesTable from "@/components/responses/ResponsesTable";
 import ResponseDetailModal from "@/components/responses/ResponseDetailModal";
 import SummaryCharts from "@/components/responses/SummaryCharts";
 import ResponseAnswerComparisonTab from "@/components/responses/ResponseAnswerComparisonTab";
-import EditResponseModal from "@/components/responses/EditResponseModal";
 
 export default function ResponseViewerPage() {
   const { formId } = useParams();
@@ -37,11 +32,17 @@ export default function ResponseViewerPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("summary");
   const [selectedResponse, setSelectedResponse] = useState(null);
-  const [editingResponse, setEditingResponse] = useState(null);
+  const [showResponseModal, setShowResponseModal] = useState(false);
 
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState("");
-  const [dateRange, setDateRange] = useState("all");
+  const [dateFilter, setDateFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [dedupeMode, setDedupeMode] = useState("all");
+  const [dynamicFilters, setDynamicFilters] = useState({});
+  const [selectedResponses, setSelectedResponses] = useState([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 25;
 
   const loadData = async () => {
     setIsLoading(true);
@@ -125,13 +126,87 @@ export default function ResponseViewerPage() {
   const handleDeleteResponse = async (responseId) => {
     try {
       await formService.deleteResponse(formId, responseId);
-      setResponses(responses.filter((r) => r.id !== responseId));
-      if (selectedResponse?.id === responseId) setSelectedResponse(null);
+      setResponses((prev) => prev.filter((r) => r.id !== responseId));
+      setSelectedResponses((prev) => prev.filter((id) => id !== responseId));
+      if (selectedResponse?.id === responseId) {
+        setSelectedResponse(null);
+        setShowResponseModal(false);
+      }
       toast.success("Response deleted");
     } catch (err) {
       toast.error("Failed to delete response: " + err.message);
     }
   };
+
+  const handleViewResponse = (response) => {
+    setSelectedResponse(response);
+    setShowResponseModal(true);
+  };
+
+  const handleStatusChange = async (responseId, status) => {
+    try {
+      await formService.updateResponseStatus(formId, responseId, status);
+      setResponses((prev) =>
+        prev.map((r) => (r.id === responseId ? { ...r, status } : r))
+      );
+      toast.success(`Status updated to ${status}`);
+    } catch (err) {
+      toast.error("Failed to update status: " + err.message);
+    }
+  };
+
+  const handleUpdateResponse = (responseId, updatedResponse) => {
+    setResponses((prev) =>
+      prev.map((r) => (r.id === responseId ? updatedResponse : r))
+    );
+  };
+
+  // Summary stats
+  const stats = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+    let today = 0;
+    let thisMonth = 0;
+    responses.forEach((r) => {
+      const ts = r.submittedAt ? new Date(r.submittedAt).getTime() : 0;
+      if (ts >= startOfToday) today += 1;
+      if (ts >= startOfMonth) thisMonth += 1;
+    });
+
+    return {
+      total: responses.length,
+      today,
+      thisMonth,
+    };
+  }, [responses]);
+
+  // Duplicate detection based on normalized response payload
+  const dedupeInfo = useMemo(() => {
+    const seen = new Set();
+    const duplicateIds = new Set();
+
+    responses.forEach((r) => {
+      const dataEntries = Object.entries(r.data || {})
+        .filter(([, val]) => val !== undefined && val !== null && val !== "")
+        .sort(([a], [b]) => a.localeCompare(b));
+      const fingerprint = JSON.stringify(dataEntries);
+      if (seen.has(fingerprint)) {
+        duplicateIds.add(r.id);
+      } else {
+        seen.add(fingerprint);
+      }
+    });
+
+    return {
+      duplicateIds,
+      dedupeStats: {
+        unique: seen.size,
+        duplicates: duplicateIds.size,
+      },
+    };
+  }, [responses]);
 
   // Filtered responses
   const filteredResponses = useMemo(() => {
@@ -139,15 +214,60 @@ export default function ResponseViewerPage() {
 
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
-      list = list.filter((res) => {
-        return Object.values(res.data || {}).some((v) =>
+      list = list.filter((res) =>
+        Object.values(res.data || {}).some((v) =>
           String(v).toLowerCase().includes(q)
-        );
+        )
+      );
+    }
+
+    if (dateFilter !== "all") {
+      const now = new Date();
+      let cutoff = 0;
+      if (dateFilter === "today") {
+        cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      } else if (dateFilter === "week") {
+        cutoff = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+      } else if (dateFilter === "month") {
+        cutoff = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+      }
+      list = list.filter((res) => {
+        const ts = res.submittedAt ? new Date(res.submittedAt).getTime() : 0;
+        return ts >= cutoff;
       });
     }
 
+    if (statusFilter !== "all") {
+      list = list.filter((res) => (res.status || "pending") === statusFilter);
+    }
+
+    if (dedupeMode === "unique") {
+      list = list.filter((res) => !dedupeInfo.duplicateIds.has(res.id));
+    } else if (dedupeMode === "duplicates") {
+      list = list.filter((res) => dedupeInfo.duplicateIds.has(res.id));
+    }
+
+    const activeDynamicEntries = Object.entries(dynamicFilters).filter(
+      ([, v]) => v && v !== "all"
+    );
+    if (activeDynamicEntries.length > 0) {
+      list = list.filter((res) =>
+        activeDynamicEntries.every(([fieldId, filterVal]) => {
+          const val = res.data?.[fieldId];
+          if (Array.isArray(val)) return val.map(String).includes(String(filterVal));
+          return String(val ?? "") === String(filterVal);
+        })
+      );
+    }
+
     return list;
-  }, [responses, searchTerm]);
+  }, [responses, searchTerm, dateFilter, statusFilter, dedupeMode, dedupeInfo, dynamicFilters]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredResponses.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const endIndex = startIndex + pageSize;
+  const currentResponses = filteredResponses.slice(startIndex, endIndex);
 
   if (isLoading) {
     return (
@@ -221,9 +341,10 @@ export default function ResponseViewerPage() {
 
       {/* Stats Cards */}
       <StatsCards
-        responses={responses}
-        formFields={form?.fields || []}
-        formTitle={form?.title}
+        stats={stats}
+        dedupeStats={dedupeInfo.dedupeStats}
+        dedupeMode={dedupeMode}
+        setDedupeMode={setDedupeMode}
       />
 
       {/* Main Tabs */}
@@ -247,7 +368,7 @@ export default function ResponseViewerPage() {
 
         {/* Tab 1: Summary Charts */}
         <TabsContent value="summary" className="space-y-6 pt-2">
-          <SummaryCharts formFields={form?.fields || []} responses={responses} />
+          <SummaryCharts form={form} filteredResponses={filteredResponses} />
         </TabsContent>
 
         {/* Tab 2: Table */}
@@ -255,25 +376,43 @@ export default function ResponseViewerPage() {
           <FiltersAndActions
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
-            totalCount={responses.length}
-            filteredCount={filteredResponses.length}
-            onExportExcel={handleExportExcel}
+            dateFilter={dateFilter}
+            setDateFilter={setDateFilter}
+            statusFilter={statusFilter}
+            setStatusFilter={setStatusFilter}
+            dedupeMode={dedupeMode}
+            setDedupeMode={setDedupeMode}
+            selectedResponses={selectedResponses}
+            fields={form?.fields || []}
+            responseData={responses}
+            dynamicFilters={dynamicFilters}
+            setDynamicFilters={setDynamicFilters}
           />
 
           <ResponsesTable
-            formFields={form?.fields || []}
-            responses={filteredResponses}
-            onViewDetails={(res) => setSelectedResponse(res)}
-            onEdit={(res) => setEditingResponse(res)}
-            onDelete={(res) => handleDeleteResponse(res.id)}
+            currentResponses={currentResponses}
+            selectedResponses={selectedResponses}
+            setSelectedResponses={setSelectedResponses}
+            handleViewResponse={handleViewResponse}
+            handleStatusChange={handleStatusChange}
+            handleDeleteClick={handleDeleteResponse}
+            form={form}
+            startIndex={startIndex}
+            endIndex={endIndex}
+            filteredResponses={filteredResponses}
+            totalPages={totalPages}
+            currentPage={safePage}
+            setCurrentPage={setCurrentPage}
+            duplicateIds={dedupeInfo.duplicateIds}
           />
         </TabsContent>
 
         {/* Tab 3: Comparison */}
         <TabsContent value="comparison" className="pt-2">
           <ResponseAnswerComparisonTab
-            formFields={form?.fields || []}
+            form={form}
             responses={responses}
+            onSelectResponse={handleViewResponse}
           />
         </TabsContent>
       </Tabs>
@@ -281,26 +420,17 @@ export default function ResponseViewerPage() {
       {/* Response Detail Modal */}
       {selectedResponse && (
         <ResponseDetailModal
-          isOpen={Boolean(selectedResponse)}
-          onClose={() => setSelectedResponse(null)}
-          response={selectedResponse}
-          formFields={form?.fields || []}
-        />
-      )}
-
-      {/* Edit Response Modal */}
-      {editingResponse && (
-        <EditResponseModal
-          isOpen={Boolean(editingResponse)}
-          onClose={() => setEditingResponse(null)}
-          response={editingResponse}
-          formFields={form?.fields || []}
-          onSave={async (updatedData) => {
-            await formService.submitResponse(formId, updatedData);
-            await loadData();
-            setEditingResponse(null);
-            toast.success("Response updated");
-          }}
+          showResponseModal={showResponseModal}
+          setShowResponseModal={setShowResponseModal}
+          selectedResponse={selectedResponse}
+          allResponses={filteredResponses}
+          onSelectResponse={setSelectedResponse}
+          form={form}
+          handleStatusChange={handleStatusChange}
+          setSelectedResponse={setSelectedResponse}
+          formService={formService}
+          toast={toast}
+          onUpdateResponse={handleUpdateResponse}
         />
       )}
     </div>
